@@ -1,0 +1,101 @@
+name: Release to TestPyPI and PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Verify tag matches package version
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PKG_VER=$(python3 -c 'import re; print(re.search(r"__version__\s*=\s*\"([^\"]+)\"", open("src/alltick/_version.py").read()).group(1))')
+          echo "Tag: $TAG_VER | Package: $PKG_VER"
+          test "$TAG_VER" = "$PKG_VER"
+      - name: Build, validate, and run clean-venv smoke tests
+        run: bash scripts/smoke_clean_install.sh
+      - name: Record artifact SHA-256 checksums
+        run: sha256sum dist/* > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-dists
+          path: dist/
+          retention-days: 7
+
+  publish-testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/alltick/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-dists
+          path: dist/
+      - name: Verify checksums and remove manifest before upload
+        run: |
+          sha256sum -c dist/SHA256SUMS.txt
+          rm -f dist/SHA256SUMS.txt
+      - name: Publish to TestPyPI via OIDC Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          attestations: true
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Clean-venv install smoke from TestPyPI
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          for i in 1 2 3 4 5; do
+            uv venv .testpypi-venv --clear --python 3.12
+            if uv pip install --python .testpypi-venv/bin/python \
+              --index-url https://test.pypi.org/simple/ \
+              --extra-index-url https://pypi.org/simple/ \
+              "alltick==${TAG_VER}"; then
+              .testpypi-venv/bin/alltick doctor
+              .testpypi-venv/bin/alltick resolve Apple 腾讯 EUR/USD
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
+  publish-pypi:
+    needs: publish-testpypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/alltick/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-dists
+          path: dist/
+      - name: Verify checksums and remove manifest before upload
+        run: |
+          sha256sum -c dist/SHA256SUMS.txt
+          rm -f dist/SHA256SUMS.txt
+      - name: Publish to PyPI via OIDC Trusted Publishing + PEP 740 Attestations
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          attestations: true

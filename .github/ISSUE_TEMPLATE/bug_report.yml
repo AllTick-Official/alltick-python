@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a bug in the AllTick Python SDK (never include API keys or WebSocket URLs)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **SECURITY WARNING**: **NEVER paste your `ALLTICK_API_KEY`, `ALLTICK_API_TOKEN`, request headers, or full `wss://...token=...` URLs in a public issue.** If you accidentally exposed a key, revoke it immediately at https://alltick.co/dashboard.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: SDK & Python version
+      placeholder: "Output of `alltick doctor` (safe — never prints your key)"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction (sanitized)
+      description: Provide a minimal snippet using `os.environ["ALLTICK_API_KEY"]` and sanitized error output (`http_status`, `ret`, `trace_id`).
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Security confirmation
+      options:
+        - label: I confirm this report contains NO real API keys, tokens, or raw WebSocket URLs.
+          required: true

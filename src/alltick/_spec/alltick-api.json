@@ -1,0 +1,265 @@
+{
+  "origin": "https://quote.alltick.co",
+  "auth": "Send X-API-Key over HTTPS. POST uses application/json. GET kline uses a single URL-encoded query parameter named query.",
+  "routes": {
+    "stock": {
+      "http": "quote-stock-b-api",
+      "ws": "quote-stock-b-ws-api"
+    },
+    "other": {
+      "http": "quote-b-api",
+      "ws": "quote-b-ws-api"
+    }
+  },
+  "routing": {
+    "suffixes": ["US", "HK", "SH", "SZ"],
+    "indices": [
+      ".DJI.US",
+      ".IXIC.US",
+      ".SPX.US",
+      "SPX.US",
+      "HSI.HK",
+      "HSCEI.HK",
+      "HSTECH.HK",
+      "000300.SH",
+      "000001.SH",
+      "399001.SZ"
+    ],
+    "cfd": ["US30", "US500", "NAS100", "HK50", "UK100", "GER40", "JP225"],
+    "rule": "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog.",
+    "ambiguities": {
+      "SPX500": "Use .SPX.US for the S&P 500 cash index or US500 for the CFD. Confirm the intended market before requesting data."
+    }
+  },
+  "aliases": {
+    "腾讯": "700.HK",
+    "腾讯控股": "700.HK",
+    "Tencent": "700.HK",
+    "テンセント": "700.HK",
+    "苹果": "AAPL.US",
+    "Apple": "AAPL.US",
+    "AAPL": "AAPL.US",
+    "アップル": "AAPL.US",
+    "特斯拉": "TSLA.US",
+    "Tesla": "TSLA.US",
+    "テスラ": "TSLA.US",
+    "英伟达": "NVDA.US",
+    "Nvidia": "NVDA.US",
+    "エヌビディア": "NVDA.US",
+    "阿里巴巴": "9988.HK",
+    "Alibaba": "9988.HK",
+    "アリババ": "9988.HK",
+    "茅台": "600519.SH",
+    "贵州茅台": "600519.SH",
+    "貴州茅台": "600519.SH",
+    "Moutai": "600519.SH",
+    "マオタイ": "600519.SH",
+    "黄金": "GOLD",
+    "XAUUSD": "GOLD",
+    "Gold": "GOLD",
+    "ゴールド": "GOLD",
+    "金": "GOLD",
+    "白银": "Silver",
+    "XAGUSD": "Silver",
+    "Silver": "Silver",
+    "シルバー": "Silver",
+    "銀": "Silver",
+    "BTC": "BTCUSDT",
+    "比特币": "BTCUSDT",
+    "Bitcoin": "BTCUSDT",
+    "ビットコイン": "BTCUSDT",
+    "ETH": "ETHUSDT",
+    "以太坊": "ETHUSDT",
+    "Ethereum": "ETHUSDT",
+    "イーサリアム": "ETHUSDT",
+    "EUR/USD": "EURUSD",
+    "欧元美元": "EURUSD",
+    "ユーロドル": "EURUSD",
+    "美元日元": "USDJPY",
+    "ドル円": "USDJPY",
+    "英镑美元": "GBPUSD",
+    "ポンドドル": "GBPUSD",
+    "恒生指数": "HSI.HK",
+    "ハンセン指数": "HSI.HK",
+    "标普500": ".SPX.US",
+    "S&P 500": ".SPX.US",
+    "S&P500": ".SPX.US",
+    "米国500": ".SPX.US",
+    "道琼斯": ".DJI.US",
+    "ダウ平均": ".DJI.US",
+    "NYダウ": ".DJI.US",
+    "纳斯达克": ".IXIC.US",
+    "纳指": ".IXIC.US",
+    "纳斯达克综合指数": ".IXIC.US",
+    "ナスダック": ".IXIC.US",
+    "ナスダック総合": ".IXIC.US",
+    "日经225": "JP225",
+    "Nikkei 225": "JP225",
+    "日経225": "JP225"
+  },
+  "intervals": {
+    "1m": 1,
+    "5m": 2,
+    "15m": 3,
+    "30m": 4,
+    "1h": 5,
+    "2h": 6,
+    "4h": 7,
+    "1d": 8,
+    "1w": 9,
+    "1M": 10
+  },
+  "exchanges": ["sse", "nyse", "nasdaq"],
+  "limits": {
+    "bars": 500,
+    "batchBars": 2,
+    "timeoutMs": 8000,
+    "paceMs": 1100,
+    "streamSeconds": 30,
+    "maxEvents": 100,
+    "symbols": 20,
+    "plans": "Trading status allows one request per minute across exchanges. Bar limits are upstream bounds. Page, size, stream and symbol caps are local safeguards. Coordinate quotas across processes and check your account for plan-specific limits.",
+    "haltPaceMs": 60000,
+    "haltMaxPage": 10000,
+    "haltMaxSize": 100
+  },
+  "endpoints": {
+    "quote": {
+      "method": "POST",
+      "path": "/{market}/v1/quote",
+      "input": "symbol_list",
+      "result": "tick_list",
+      "description": "Latest trade quotes for one or more symbols"
+    },
+    "kline": {
+      "method": "GET",
+      "path": "/{market}/v1/kline",
+      "pathNote": "Recommended: GET /{market}/v1/kline?query=<encodedJSON>. The server also accepts the path form GET /{market}/v1/kline/{encodedJSON}, but prefer the query parameter.",
+      "input": "query",
+      "result": "kline_list",
+      "description": "Historical candles for one code. End 0 selects latest."
+    },
+    "batch-kline": {
+      "method": "POST",
+      "path": "/{market}/v1/batch-kline",
+      "input": "symbol_list",
+      "result": "kline_list",
+      "description": "Latest two bars per symbol and interval. Use symbol_list for v1. The stock endpoint also accepted data_list in a live comparison"
+    },
+    "depth": {
+      "method": "POST",
+      "path": "/{market}/v1/depth",
+      "input": "symbol_list",
+      "result": "tick_list",
+      "description": "Order book bids and asks"
+    },
+    "stock-info": {
+      "method": "POST",
+      "path": "/quote-stock-b-api/v1/stock-info",
+      "input": "symbol_list",
+      "result": "static_info_list",
+      "description": "US, HK and mainland equities only"
+    },
+    "halts": {
+      "method": "GET",
+      "path": "/v1/trading-status/{exchange}/{page}/{size}",
+      "input": "path",
+      "result": "data",
+      "description": "Trading halts. Check success, totalCount and data. Trace may be absent"
+    }
+  },
+  "errors": {
+    "400": "Check body, symbol syntax and interval.",
+    "401": "Check credential configuration.",
+    "403": "Check account permissions and instrument coverage.",
+    "404": "Check v1 path and halt pagination.",
+    "405": "Check HTTP method. Quote requires POST.",
+    "429": "Pause requests and check plan rate limits.",
+    "500": "Upstream error. Retry later with bounded backoff.",
+    "503": "Service unavailable. Retry later.",
+    "402": "Query invalid. URL-encode the GET query JSON once.",
+    "600": "Code invalid. Check the instrument code and market prefix.",
+    "601": "Body empty. Send a complete POST JSON envelope with trace and data.",
+    "603": "Token level not enough. Reduce the number of instruments or bars to your plan limits.",
+    "604": "Code unauthorized. Check the entitlement for this specific instrument.",
+    "605": "Too many requests. Slow down HTTP calls to match plan rate limits.",
+    "606": "Too many requests and connection will be closed. Check WebSocket connection limits and space requests at least three seconds apart."
+  },
+  "ws": {
+    "heartbeatSeconds": 10,
+    "commands": {
+      "heartbeat": 22000,
+      "heartbeatAck": 22001,
+      "depth": 22002,
+      "depthAck": 22003,
+      "trade": 22004,
+      "tradeAck": 22005,
+      "unsubscribe": 22006,
+      "unsubscribeAck": 22007,
+      "tradePush": 22998,
+      "depthPush": 22999
+    },
+    "rule": "Each subscription replaces the channel list. Re-send the full list on every reconnect. Authenticate with the token query parameter over WSS only. Never log the URL."
+  },
+  "legacy": [
+    "/trade-tick",
+    "/kline",
+    "/batch-kline",
+    "/depth-tick",
+    "/static_info",
+    "/api/suspension/{exchange}?page=&size="
+  ],
+  "examples": {
+    "symbol_list": {
+      "symbol_list": [
+        {
+          "code": "AAPL.US"
+        }
+      ]
+    },
+    "query": {
+      "code": "AAPL.US",
+      "kline_type": 8,
+      "kline_timestamp_end": 0,
+      "query_kline_num": 50,
+      "adjust_type": 0
+    },
+    "path": "/v1/trading-status/nasdaq/1/2",
+    "batch-kline": {
+      "symbol_list": [
+        {
+          "code": "AAPL.US",
+          "kline_type": 8,
+          "kline_timestamp_end": 0,
+          "query_kline_num": 2,
+          "adjust_type": 0
+        }
+      ]
+    }
+  },
+  "stockUnsupportedIntervals": [6, 7],
+  "marketIntervalLimits": {
+    "quote-stock-b-api": {
+      "excludedIntervals": ["2h", "4h"],
+      "excludedTypes": [6, 7],
+      "allowedIntervals": ["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1M"]
+    },
+    "quote-b-api": {
+      "excludedIntervals": [],
+      "excludedTypes": [],
+      "allowedIntervals": ["1m", "5m", "15m", "30m", "1h", "2h", "4h", "1d", "1w", "1M"]
+    }
+  },
+  "searchTerms": {
+    "kline": ["k线", "k-line", "k线图", "蜡烛", "历史行情", "candlestick", "kライン", "ローソク足", "履歴", "ヒストリカル"],
+    "batch-kline": ["批量", "批量k线", "batch kline", "一括kライン", "バッチ"],
+    "quote": ["行情", "报价", "最新价", "实时", "quotes", "相場", "株価", "最新価格", "気配"],
+    "halts": ["停复牌", "停牌", "复牌", "trading status", "suspension", "売買停止", "取引停止", "再開"],
+    "depth": ["盘口", "深度", "订单簿", "orderbook", "板情報", "オーダーブック"],
+    "stock-info": ["股票", "个股", "股本", "股票资料", "stock info", "銘柄情報", "株式情報", "基本情報"],
+    "ws": ["心跳", "推送", "订阅", "websocket", "ハートビート", "ストリーム", "購読"],
+    "limits": ["限流", "限频", "频率", "套餐", "rate limit", "レート制限", "制限", "プラン"],
+    "errors": ["错误码", "报错", "诊断", "エラー", "エラーコード", "診断"],
+    "routing": ["路由", "代码表", "标的", "ルーティング", "銘柄コード", "エイリアス"]
+  }
+}
