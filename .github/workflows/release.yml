@@ -25,6 +25,8 @@ jobs:
           PKG_VER=$(python3 -c 'import re; print(re.search(r"__version__\s*=\s*\"([^\"]+)\"", open("src/alltick/_version.py").read()).group(1))')
           echo "Tag: $TAG_VER | Package: $PKG_VER"
           test "$TAG_VER" = "$PKG_VER"
+      - name: Install package & dev dependencies
+        run: uv pip install --system -e ".[dev]"
       - name: Build, validate, and run clean-venv smoke tests
         run: bash scripts/smoke_clean_install.sh
       - name: Record artifact SHA-256 checksums
