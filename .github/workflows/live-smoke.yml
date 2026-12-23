@@ -21,4 +21,6 @@ jobs:
         env:
           ALLTICK_LIVE: "1"
           ALLTICK_API_KEY: ${{ secrets.ALLTICK_SMOKE_API_KEY }}
-        run: pytest -m live
+        run: |
+          test -n "$ALLTICK_API_KEY" || { echo "Missing smoke API key"; exit 1; }
+          pytest -m live

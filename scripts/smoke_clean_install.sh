@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-rm -rf dist
+rm -f dist/alltick-*.whl dist/alltick-*.tar.gz
+expected_version="$(python -c 'from runpy import run_path; print(run_path("src/alltick/_version.py")["__version__"])')"
 python -m build
 python -m twine check --strict dist/*
 python - <<'PY'
@@ -15,11 +16,19 @@ for path in Path("dist").iterdir():
         for name in names
     )
 PY
+venv=""
+trap 'if [[ -n "$venv" ]]; then rm -rf "$venv"; fi' EXIT
 for artifact in dist/*.whl dist/*.tar.gz; do
     venv="$(mktemp -d)"
     uv venv --seed "$venv"
     uv pip install --python "$venv/bin/python" "$artifact"
-    "$venv/bin/python" -c 'import alltick; assert alltick.__version__ == "0.1.0"'
+    "$venv/bin/python" -I - "$expected_version" <<'PY'
+import sys
+from importlib.metadata import version
+import alltick
+
+assert alltick.__version__ == version("alltick") == sys.argv[1]
+PY
     "$venv/bin/alltick" doctor
     "$venv/bin/alltick" resolve Apple 腾讯 EUR/USD
     if "$venv/bin/alltick" resolve SPX500; then exit 1; fi

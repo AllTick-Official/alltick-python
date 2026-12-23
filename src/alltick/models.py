@@ -6,10 +6,15 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from typing import Any, Generic, Literal, TypeVar, overload
+from typing import Any, Literal, TypeVar, cast, overload
+
+from .errors import AllTickAPIError
+from .protocol import INTERVAL_MAP
 
 Interval = Literal["1m", "5m", "15m", "30m", "1h", "2h", "4h", "1d", "1w", "1M"]
 T = TypeVar("T")
+PandasDtype = Literal["decimal", "float64"]
+_INTERVALS = {kind: cast(Interval, name) for name, kind in INTERVAL_MAP.items()}
 
 
 def readonly_mapping(value: Mapping[str, Any] | None = None) -> Mapping[str, Any]:
@@ -39,8 +44,12 @@ def maybe_decimal(value: Any, field: str) -> Decimal | None:
     return parse_decimal(value, field)
 
 
-def _raw(value: Mapping[str, Any]) -> Mapping[str, Any]:
-    return readonly_mapping(value)
+def _integer(value: Any, field: str) -> int:
+    if isinstance(value, str) and value.isdecimal():
+        return int(value)
+    if type(value) is not int:
+        raise AllTickAPIError(f"Invalid integer field: {field}")
+    return value
 
 
 def _extra(value: Mapping[str, Any], known: set[str]) -> Mapping[str, Any]:
@@ -68,14 +77,12 @@ class BatchMeta:
     partial_errors: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class ResultList(Sequence[T], Generic[T]):
-    _items: tuple[T, ...]
-    meta: BatchMeta = BatchMeta()
+class _Records(Sequence[T]):
+    __slots__ = ()
 
-    def __init__(self, items: Iterable[T] = (), meta: BatchMeta | None = None) -> None:
-        object.__setattr__(self, "_items", tuple(items))
-        object.__setattr__(self, "meta", meta or BatchMeta())
+    @property
+    def _records(self) -> tuple[T, ...]:
+        raise NotImplementedError
 
     @overload
     def __getitem__(self, index: int) -> T: ...
@@ -84,18 +91,32 @@ class ResultList(Sequence[T], Generic[T]):
     def __getitem__(self, index: slice) -> tuple[T, ...]: ...
 
     def __getitem__(self, index: int | slice) -> T | tuple[T, ...]:
-        return self._items[index]
+        return self._records[index]
 
     def __len__(self) -> int:
-        return len(self._items)
+        return len(self._records)
 
     def __iter__(self) -> Iterator[T]:
-        return iter(self._items)
+        return iter(self._records)
 
-    def to_pandas(self, dtype: str = "decimal") -> Any:
+    def to_pandas(self, dtype: PandasDtype = "decimal") -> Any:
         from .pandas_ext import result_list_to_pandas
 
-        return result_list_to_pandas(self._items, dtype=dtype)
+        return result_list_to_pandas(self._records, dtype=dtype)
+
+
+@dataclass(frozen=True, slots=True)
+class ResultList(_Records[T]):
+    _items: tuple[T, ...]
+    meta: BatchMeta = BatchMeta()
+
+    def __init__(self, items: Iterable[T] = (), meta: BatchMeta | None = None) -> None:
+        object.__setattr__(self, "_items", tuple(items))
+        object.__setattr__(self, "meta", meta or BatchMeta())
+
+    @property
+    def _records(self) -> tuple[T, ...]:
+        return self._items
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,31 +160,15 @@ class KlineBar:
 
 
 @dataclass(frozen=True, slots=True)
-class KlineSeries(Sequence[KlineBar]):
+class KlineSeries(_Records[KlineBar]):
     code: str
     interval: Interval
     bars: tuple[KlineBar, ...]
     meta: BatchMeta = BatchMeta()
 
-    def __len__(self) -> int:
-        return len(self.bars)
-
-    @overload
-    def __getitem__(self, index: int) -> KlineBar: ...
-
-    @overload
-    def __getitem__(self, index: slice) -> Sequence[KlineBar]: ...
-
-    def __getitem__(self, index: int | slice) -> KlineBar | Sequence[KlineBar]:
-        return self.bars[index]
-
-    def __iter__(self) -> Iterator[KlineBar]:
-        return iter(self.bars)
-
-    def to_pandas(self, dtype: str = "decimal") -> Any:
-        from .pandas_ext import result_list_to_pandas
-
-        return result_list_to_pandas(self.bars, dtype=dtype)
+    @property
+    def _records(self) -> tuple[KlineBar, ...]:
+        return self.bars
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +247,7 @@ class TradingStatusItem:
 
 
 @dataclass(frozen=True, slots=True)
-class TradingStatusPage(Sequence[TradingStatusItem]):
+class TradingStatusPage(_Records[TradingStatusItem]):
     exchange: str
     page: int
     size: int
@@ -251,25 +256,9 @@ class TradingStatusPage(Sequence[TradingStatusItem]):
     items: tuple[TradingStatusItem, ...]
     meta: BatchMeta = BatchMeta()
 
-    def __len__(self) -> int:
-        return len(self.items)
-
-    @overload
-    def __getitem__(self, index: int) -> TradingStatusItem: ...
-
-    @overload
-    def __getitem__(self, index: slice) -> Sequence[TradingStatusItem]: ...
-
-    def __getitem__(self, index: int | slice) -> TradingStatusItem | Sequence[TradingStatusItem]:
-        return self.items[index]
-
-    def __iter__(self) -> Iterator[TradingStatusItem]:
-        return iter(self.items)
-
-    def to_pandas(self) -> Any:
-        from .pandas_ext import result_list_to_pandas
-
-        return result_list_to_pandas(self.items, dtype="decimal")
+    @property
+    def _records(self) -> tuple[TradingStatusItem, ...]:
+        return self.items
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,7 +272,17 @@ class StreamEvent:
 
 
 def quote_from_row(row: Mapping[str, Any]) -> Quote:
-    known = {"code", "symbol", "price", "volume", "turnover", "tick_time", "seq", "trade_direction"}
+    known = {
+        "code",
+        "symbol",
+        "price",
+        "volume",
+        "turnover",
+        "tick_time",
+        "timestamp",
+        "seq",
+        "trade_direction",
+    }
     return Quote(
         symbol=_text_or_empty(_first(row, "code", "symbol")),
         price=parse_decimal(row.get("price"), "price"),
@@ -291,10 +290,10 @@ def quote_from_row(row: Mapping[str, Any]) -> Quote:
         turnover=maybe_decimal(row.get("turnover"), "turnover"),
         tick_time=_first(row, "tick_time", "timestamp"),
         seq=row.get("seq"),
-        trade_direction=int(row["trade_direction"])
+        trade_direction=_integer(row["trade_direction"], "trade_direction")
         if row.get("trade_direction") is not None
         else None,
-        raw=_raw(row),
+        raw=readonly_mapping(row),
         extra=_extra(row, known),
     )
 
@@ -302,6 +301,7 @@ def quote_from_row(row: Mapping[str, Any]) -> Quote:
 def kline_bar_from_row(row: Mapping[str, Any]) -> KlineBar:
     known = {
         "timestamp",
+        "time",
         "open_price",
         "high_price",
         "low_price",
@@ -319,8 +319,23 @@ def kline_bar_from_row(row: Mapping[str, Any]) -> KlineBar:
         close_price=parse_decimal(close, "close_price"),
         volume=maybe_decimal(row.get("volume"), "volume"),
         turnover=maybe_decimal(row.get("turnover"), "turnover"),
-        raw=_raw(row),
+        raw=readonly_mapping(row),
         extra=_extra(row, known),
+    )
+
+
+def batch_kline_from_row(row: Mapping[str, Any]) -> BatchKlineResult:
+    kind = _integer(row.get("kline_type"), "kline_type")
+    values = row.get("kline_data")
+    if kind not in _INTERVALS or not isinstance(values, list):
+        raise AllTickAPIError("Invalid batch K-line interval or data")
+    return BatchKlineResult(
+        code=_text_or_empty(row.get("code")),
+        interval=_INTERVALS[kind],
+        kline_type=kind,
+        bars=tuple(kline_bar_from_row(item) for item in values if isinstance(item, Mapping)),
+        raw=readonly_mapping(row),
+        extra=_extra(row, {"code", "kline_type", "kline_data"}),
     )
 
 
@@ -335,21 +350,21 @@ def _book_levels(values: Any) -> tuple[OrderBookLevel, ...]:
             OrderBookLevel(
                 price=parse_decimal(_first(item, "price", "price_level"), "depth.price"),
                 volume=parse_decimal(_first(item, "volume", "quantity", "amount"), "depth.volume"),
-                raw=_raw(item),
+                raw=readonly_mapping(item),
             )
         )
     return tuple(result)
 
 
 def order_book_from_row(row: Mapping[str, Any]) -> OrderBook:
-    known = {"code", "symbol", "bids", "asks", "tick_time", "seq"}
+    known = {"code", "symbol", "bids", "asks", "tick_time", "timestamp", "seq"}
     return OrderBook(
         symbol=_text_or_empty(_first(row, "code", "symbol")),
         bids=_book_levels(row.get("bids")),
         asks=_book_levels(row.get("asks")),
         tick_time=_first(row, "tick_time", "timestamp"),
         seq=row.get("seq"),
-        raw=_raw(row),
+        raw=readonly_mapping(row),
         extra=_extra(row, known),
     )
 
@@ -390,7 +405,7 @@ def stock_info_from_row(row: Mapping[str, Any], requested_code: str) -> StockInf
         eps_ttm=maybe_decimal(row.get("eps_ttm"), "eps_ttm"),
         bps=maybe_decimal(row.get("bps"), "bps"),
         dividend_yield=maybe_decimal(row.get("dividend_yield"), "dividend_yield"),
-        raw=_raw(row),
+        raw=readonly_mapping(row),
         extra=_extra(row, known),
     )
 
@@ -440,6 +455,6 @@ def trading_status_from_row(row: Mapping[str, Any]) -> TradingStatusItem:
         resume_time=_first(row, "resumeTime", "resume_time"),
         resume_date_time=_first(row, "resumeDateTime", "resume_date_time"),
         publish_date=_first(row, "publishDate", "publish_date"),
-        raw=_raw(row),
+        raw=readonly_mapping(row),
         extra=_extra(row, known),
     )

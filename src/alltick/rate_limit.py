@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 import threading
 import time
-from collections.abc import Callable
 from typing import ClassVar
 
 from .errors import LocalRateLimitError
+from .protocol import LIMITS
 
 
 class RateLimiter:
@@ -19,7 +19,6 @@ class RateLimiter:
         if pace_seconds < 0 or (pace_seconds < 1.1 and not allow_unsafe_pace):
             raise ValueError("pace_seconds must be >= 1.1 unless allow_unsafe_pace=True")
         self.pace_seconds = pace_seconds
-        self.allow_unsafe_pace = allow_unsafe_pace
 
     @staticmethod
     def key(secret: str) -> str:
@@ -32,7 +31,7 @@ class RateLimiter:
             if last is None:
                 self._global_last[key] = now
                 return 0.0
-            remaining = delay - (now - last)
+            remaining = last + delay - now
             if remaining <= 0:
                 self._global_last[key] = now
                 return 0.0
@@ -52,17 +51,7 @@ class RateLimiter:
             time.sleep(remaining)
 
     def reserve_halts(self, secret: str, *, wait: bool = False) -> None:
-        self.reserve(secret, kind="halts", wait=wait, delay=60.0)
+        self.reserve(secret, kind="halts", wait=wait, delay=LIMITS["haltPaceMs"] / 1000)
 
     def reserve_ws(self, secret: str, gateway: str) -> None:
         self.reserve(secret, kind=f"ws:{gateway}", wait=True, delay=3.0)
-
-
-class SharedRateLimiter(RateLimiter):
-    """Alias documenting that clients share the same process-local limiter."""
-
-
-def with_retry_after(fn: Callable[[], object], retry_after: float | None) -> object:
-    if retry_after:
-        time.sleep(retry_after)
-    return fn()
