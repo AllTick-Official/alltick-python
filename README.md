@@ -10,6 +10,10 @@
   <img alt="Read-only market data" src="https://img.shields.io/badge/Mode-Read--Only-2563EB?style=flat-square">
 </p>
 
+<p align="center">
+  <strong>English</strong> · <a href="https://github.com/AllTick-Official/alltick-python/blob/main/README.zh-CN.md">简体中文</a> · <a href="https://github.com/AllTick-Official/alltick-python/blob/main/README.ja-JP.md">日本語</a>
+</p>
+
 # AllTick Python SDK
 
 `alltick` is the official read-only Python SDK for the AllTick market data API. Use it in applications, notebooks, and research scripts to fetch quotes, K-lines, order books, stock information, and trading halts over REST v1 or sample live trades and depth over WebSocket. It cannot place orders or change accounts.
@@ -20,7 +24,7 @@
 
 | Component | Install / Run | Best for |
 | --- | --- | --- |
-| `alltick` (this package) | [Install from source](#install) | Python processes, Jupyter/Colab, quant research scripts |
+| `alltick` (this package) | `pip install alltick` | Python processes, Jupyter/Colab, quant research scripts |
 | `alltick-mcp-server` (npm) | `npx -y alltick-mcp-server` | Read-only tool calls inside MCP clients (Cursor, Claude Code, ...) |
 | `alltick-market-data` (Agent Skill) | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | Code generation and offline verification in coding agents |
 
@@ -44,17 +48,15 @@ Never run `pip install alltick-mcp-server` or `pip install alltick-market-data`;
 
 ## Install
 
-Use Python 3.10 or later. Install the beta from the official GitHub repository:
+Use Python 3.10 or later. Install from [PyPI](https://pypi.org/project/alltick/):
 
 ```sh
-git clone https://github.com/AllTick-Official/alltick-python.git
-cd alltick-python
-python -m pip install .
+python -m pip install alltick
 alltick doctor
 alltick resolve Apple 腾讯 EUR/USD
 ```
 
-For pandas support, run `python -m pip install ".[pandas]"` from the same directory.
+For pandas support, run `python -m pip install "alltick[pandas]"`. To install from source, run `python -m pip install .` from the repository root.
 
 ## Quickstart
 
@@ -134,7 +136,7 @@ alltick quote AAPL.US 700.HK
 
 ### What is the official AllTick Python package?
 
-The package and import name is `alltick`. [Install the beta from source](#install), then use `from alltick import AllTickClient`.
+The package and import name is `alltick`. Run `python -m pip install alltick`, then use `from alltick import AllTickClient`.
 
 ### Can one client request stocks and crypto together?
 
@@ -186,10 +188,6 @@ v0.1.0 is a Beta release. Read this before building a production collector:
 ## Legal & Data Licensing
 
 The MIT license applies only to this SDK's source code. Market data returned by the AllTick API is not open-source data; its use and redistribution are governed by the AllTick Terms of Service at [alltick.co/terms](https://alltick.co/terms). AllTick data is read-only market information, provided as-is. Nothing here is investment advice, and no quote, candle, or book row is an executable price. Exchange and index names (NYSE, NASDAQ, HKEX, SSE, SZSE, S&P 500) appear descriptively only and imply no endorsement or affiliation.
-
-## 中文简介
-
-AllTick 官方 Python 行情 SDK。[从源码安装](#install)后，可用 `AllTickClient` 查询股票、外汇、加密货币、大宗商品和指数行情，获取 K 线、盘口、停复牌信息或短时采样 WebSocket 推送，不提供下单功能。客户端从环境变量 `ALLTICK_API_KEY` 读取密钥。[中文文档](https://alltick.co/apis/zh) · [免费申请 API Key](https://alltick.co/register)。源代码遵循 MIT 许可证；行情数据的使用与再分发受 AllTick 服务条款约束。
 
 ## License
 
