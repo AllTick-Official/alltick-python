@@ -45,9 +45,12 @@ def resolve_credential(api_key: str | None = None) -> SecretString | None:
     return None
 
 
+SETUP_HELP = (
+    "Create a key at https://alltick.co/register. Offline now: alltick doctor or alltick resolve."
+)
 MISSING_API_KEY_MESSAGE = (
     "AllTick API key is missing. Set ALLTICK_API_KEY (ALLTICK_API_TOKEN is also accepted). "
-    "Create a key at https://alltick.co/register. Offline now: alltick doctor or alltick resolve."
+    + SETUP_HELP
 )
 
 _TOKEN_PATTERN = re.compile(r"(?i)(token\s*=\s*)([^\s&'\"}]+)")

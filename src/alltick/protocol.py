@@ -23,6 +23,7 @@ WS_COMMANDS = cast(dict[str, int], SPEC["ws"]["commands"])
 WS_HEARTBEAT_SECONDS = int(SPEC["ws"]["heartbeatSeconds"])
 EXCHANGES = tuple(cast(list[str], SPEC["exchanges"]))
 LIMITS = cast(dict[str, Any], SPEC["limits"])
+ENDPOINTS = cast(dict[str, dict[str, str]], SPEC["endpoints"])
 ERROR_ADVICE = cast(dict[str, str], SPEC["errors"])
 USER_AGENT = f"alltick-python/{__version__}"
 ORIGIN = cast(str, SPEC["origin"])

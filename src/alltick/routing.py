@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from .errors import AmbiguousSymbolError, InvalidSymbolError
 from .protocol import ALIASES, CFDS, INDICES, ROUTES, SUFFIXES
@@ -26,6 +28,17 @@ _ALIAS_KEYS = {unicodedata.normalize("NFKC", key).upper(): value for key, value 
 _SYMBOL_RE = re.compile(r"^\.?[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")
 _FX_SLASH_RE = re.compile(r"^([A-Za-z]{3})/([A-Za-z]{3,4})$")
 _HK_ZERO_RE = re.compile(r"^0+(\d+\.HK)$", re.IGNORECASE)
+_CFDS = frozenset(item.casefold() for item in CFDS)
+_INDICES = frozenset(item.casefold() for item in INDICES)
+_EXCHANGE_MARKETS = {
+    "NASDAQ": "US",
+    "NYSE": "US",
+    "AMEX": "US",
+    "HKEX": "HK",
+    "SEHK": "HK",
+    "SSE": "SH",
+    "SZSE": "SZ",
+}
 
 
 def _canonical_code(normalized: str) -> tuple[str, bool]:
@@ -37,10 +50,7 @@ def _canonical_code(normalized: str) -> tuple[str, bool]:
     slash = _FX_SLASH_RE.fullmatch(code)
     if slash:
         code = f"{slash.group(1)}{slash.group(2)}"
-    if _HK_ZERO_RE.match(code):
-        code = _HK_ZERO_RE.sub(r"\1", code)
-        code = code[:-3] + ".HK"
-    return code, False
+    return _HK_ZERO_RE.sub(r"\1", code), False
 
 
 def resolve_symbol(symbol: str) -> ResolvedSymbol:
@@ -55,12 +65,10 @@ def resolve_symbol(symbol: str) -> ResolvedSymbol:
     if not _SYMBOL_RE.fullmatch(code) or len(code) > 40:
         raise InvalidSymbolError(symbol)
     suffix = code.rsplit(".", 1)[-1].upper() if "." in code else ""
-    upper_code = code.upper()
-    is_stock = bool(
-        "." in code and suffix in SUFFIXES and upper_code not in {item.upper() for item in CFDS}
-    )
+    is_cfd = code.casefold() in _CFDS
+    is_stock = "." in code and suffix in SUFFIXES and not is_cfd
     market = "stock" if is_stock else "other"
-    equity = is_stock and upper_code not in {item.upper() for item in INDICES}
+    equity = is_stock and code.casefold() not in _INDICES
     note = None if was_alias else "Inferred route only. Verify the code in the instrument catalog."
     return ResolvedSymbol(
         input=symbol,
@@ -69,8 +77,25 @@ def resolve_symbol(symbol: str) -> ResolvedSymbol:
         http_prefix=ROUTES[market]["http"],
         ws_prefix=ROUTES[market]["ws"],
         equity=equity,
-        confidence="recognized"
-        if was_alias or is_stock or upper_code in {item.upper() for item in CFDS}
-        else "inferred",
+        confidence="recognized" if was_alias or is_stock or is_cfd else "inferred",
         note=note,
     )
+
+
+def stock_info_match(
+    rows: Sequence[Mapping[str, Any]], code: str, ambiguous: bool
+) -> Mapping[str, Any] | None:
+    base, _, suffix = code.rpartition(".")
+    fallback = None
+    for row in rows:
+        candidate = row.get("symbol") or row.get("code")
+        if candidate == code:
+            return row
+        if candidate != base:
+            continue
+        exchange = str(row.get("exchange") or "").strip().upper()
+        if exchange and _EXCHANGE_MARKETS.get(exchange, exchange) != suffix.upper():
+            continue
+        if exchange or not ambiguous:
+            fallback = row
+    return fallback

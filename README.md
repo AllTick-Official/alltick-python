@@ -37,7 +37,7 @@ Never run `pip install alltick-mcp-server` or `pip install alltick-market-data`;
 | Indices | Cash `.SPX.US`, `HSI.HK`; CFD `US500`, `US30` | Cash → stock gateway, CFD → other gateway | Yes | Per gateway intervals | Yes | One gateway per socket |
 
 - All 6 REST v1 endpoints are wrapped: `quote`, `kline`, `batch_kline`, `depth`, `stock_info`, `trading_status`, plus bounded `stream`.
-- Mixed REST symbol lists are split by gateway inside the SDK and merged back in input order. One WebSocket connection serves one gateway only; mixed-gateway `stream()` calls are rejected.
+- Pass 1–20 instruments per request or subscription. Mixed REST lists are split by gateway and merged back in input order. `batch_kline` matches each code and interval separately. One WebSocket connection serves one gateway only; mixed-gateway `stream()` calls are rejected.
 - The stock gateway has no `kline_type` 6 (`2h`) or 7 (`4h`). The SDK rejects those locally before any network call.
 - `SPX500` is ambiguous: `.SPX.US` is the S&P 500 cash index, `US500` is the CFD. The SDK raises `AmbiguousSymbolError` instead of guessing.
 - Latency and uptime figures on [alltick.co/llms.txt](https://alltick.co/llms.txt) (about 150 ms median, 99.95%) describe the AllTick service. They are not guarantees made by this package.
@@ -104,7 +104,7 @@ with AllTickClient() as client:
                 print(event.symbol, event.data.price, event.data.tick_time)
 ```
 
-- The context manager connects, sends a heartbeat every 10 seconds (`cmd_id` 22000, checking the 22001 ack), and closes on exit.
+- The context manager connects, sends a heartbeat every 10 seconds and checks for acknowledgements even during active trading. On normal exit it waits up to one second for the unsubscribe acknowledgement before closing. A missing or rejected acknowledgement raises `AllTickWebSocketError`.
 - Each subscription replaces the active symbol list for that channel, so every subscribe sends the full list.
 - One `stream()` serves one gateway. For `AAPL.US` and `BTCUSDT` together, open two `with` blocks.
 - There is no auto-reconnect in v0.1. A failed sample ends and reports the gap; it does not silently resume.
@@ -120,15 +120,15 @@ alltick resolve "Apple" "腾讯" "EUR/USD"
 alltick quote AAPL.US 700.HK
 ```
 
-`doctor` and `resolve` need no key and no network. `resolve` distinguishes cash indices from CFDs and exits non-zero on ambiguity (`SPX500` → `.SPX.US` or `US500`). Without a key, `quote` prints setup instructions and exits with status 2.
+`doctor` and `resolve` need no key and no network. `resolve` distinguishes cash indices from CFDs and exits non-zero on ambiguity (`SPX500` → `.SPX.US` or `US500`). Without a key, `quote` prints setup instructions and exits with status 2. Add `--json` to `resolve` for an array of resolved symbols and routes, or to `quote` for an array of raw quote records. Decimal values are serialized as strings.
 
 ## Errors, precision, and pacing
 
 - The gateway can answer `HTTP 400` with a business code (`ret >= 600`). The SDK reads the body first, so you get `AllTickAPIError(http_status=400, ret=600)` with advice instead of a bare status error. `trading_status` uses `success is True` and tolerates a missing `trace`.
-- Prices, volumes, and turnover are `Decimal` parsed from the raw JSON text — no `float` roundtrip. `.raw` keeps the original lexical value; `to_float()` or `to_pandas(dtype="float64")` converts explicitly. Never test numeric fields with truthiness: `0` and `"0"` are valid values.
-- Batch calls fail fast: one invalid code (`ret` 600/604) fails the batch with that symbol and code instead of silently dropping rows. Pass `isolate_invalid=True` to retry only the `symbol`-class errors per item; authentication and rate-limit errors are never split.
+- Prices, volumes, and turnover are `Decimal` parsed from the raw JSON text — no `float` roundtrip. `.raw` keeps the decoded record. `Quote.to_float()` returns the price; `KlineBar.to_float()` returns a dictionary of bar fields. `to_pandas(dtype="float64")` converts decimal fields explicitly. Never test numeric fields with truthiness: `0` and `"0"` are valid values.
+- Batch calls fail fast on invalid or unauthorized symbols (`ret` 600/604). With `isolate_invalid=True`, the SDK retries each item in the affected group separately and reports symbol failures in `meta.partial_errors`. Authentication and rate-limit errors still propagate.
 - REST pacing defaults to 1.1 s between calls per credential in one process (lower it only with `allow_unsafe_pace=True`). `trading_status` shares one 60-second gate across `sse`/`nyse`/`nasdaq` and returns `LocalRateLimitError(retry_after=...)` instead of blocking exit. WebSocket connect/subscribe requests are spaced at least 3 s apart; `ret` 606 terminates immediately.
-- Automatic HTTP retries cover only transient `500/503` (bounded, with jitter) and one `429/605` retry honoring `Retry-After`. Redirects are disabled; plaintext `http://` and `ws://` origins are rejected.
+- Automatic retries cover transport errors, transient `500/503` responses and one `429/605` retry. Retries respect the same pacing as initial requests. Use `wait=True` on `trading_status` to wait for the next slot. Redirects are disabled; the default transports require HTTPS and WSS.
 
 ## FAQ
 
@@ -166,7 +166,7 @@ Install the [pandas extra](#install), then call `client.kline("AAPL.US", interva
 
 ### What happens when one symbol in a batch is invalid?
 
-The whole call fails fast with `AllTickAPIError` carrying that symbol and gateway `ret` code, so you never average over silently missing rows. Use `isolate_invalid=True` to retry only the invalid items individually.
+The whole call fails fast with `AllTickAPIError` carrying the gateway `ret` code. Use `isolate_invalid=True` to identify individual failures, and check `meta.missing` for requested codes with no returned record.
 
 ### Which Python versions are supported?
 

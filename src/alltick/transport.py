@@ -27,20 +27,14 @@ class HttpTransport:
         limiter: RateLimiter,
         max_retries: int,
         http_client: httpx.Client | None = None,
-        allow_insecure: bool = False,
     ) -> None:
         # A caller-supplied transport is deliberately allowed to target a local
         # test server.  The default transport still has a strict HTTPS origin.
         self._external = http_client is not None
-        if (
-            not allow_insecure
-            and not self._external
-            and not base_url.lower().startswith("https://")
-        ):
+        if not self._external and not base_url.lower().startswith("https://"):
             raise ValueError("base_url must use https")
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
         self.limiter = limiter
         self.max_retries = max(0, max_retries)
         self.client = http_client or httpx.Client(
@@ -50,6 +44,9 @@ class HttpTransport:
     def close(self) -> None:
         if not self._external:
             self.client.close()
+
+    def url(self, path: str) -> str:
+        return f"{self.base_url}{path}"
 
     @staticmethod
     def _retry_after(response: httpx.Response) -> float | None:
@@ -63,17 +60,15 @@ class HttpTransport:
 
     def _error(
         self,
-        response: httpx.Response | None,
+        response: httpx.Response,
         payload: Mapping[str, Any] | None,
-        *,
-        network_message: str | None = None,
     ) -> AllTickAPIError:
-        status = response.status_code if response is not None else None
+        status = response.status_code
         raw_ret = payload.get("ret") if payload else None
         ret = raw_ret if isinstance(raw_ret, int) and not isinstance(raw_ret, bool) else None
         message = payload.get("msg", "") if payload else ""
         message = message if isinstance(message, str) else ""
-        effective = ret if ret is not None and (status == 400 or status in (None, 200)) else status
+        effective = ret if ret not in (None, 200) else status
         reason = "request"
         if effective in (600, 604):
             reason = "symbol"
@@ -89,7 +84,7 @@ class HttpTransport:
         trace = payload.get("trace") if payload else None
         trace_id = trace if isinstance(trace, str) else None
         retryable = effective in (429, 500, 503, 605)
-        text = network_message or message or f"AllTick API request failed ({effective})"
+        text = message or f"AllTick API request failed ({effective})"
         return AllTickAPIError(
             redact_text(text, self.api_key),
             http_status=status,
@@ -101,6 +96,19 @@ class HttpTransport:
             secret=self.api_key,
         )
 
+    @staticmethod
+    def _read_payload(response: httpx.Response) -> dict[str, Any] | None:
+        buffer = bytearray()
+        for chunk in response.iter_bytes():
+            if len(buffer) + len(chunk) > 10 * 1024 * 1024:
+                raise AllTickTransportError("response body exceeds 10 MiB")
+            buffer.extend(chunk)
+        try:
+            value = json.loads(buffer, parse_float=Decimal)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+        return cast(dict[str, Any], value) if isinstance(value, dict) else None
+
     def request(
         self,
         method: str,
@@ -110,69 +118,55 @@ class HttpTransport:
         query: str | None = None,
         halt: bool = False,
         wait_halt: bool = False,
-    ) -> tuple[dict[str, Any], int]:
-        key = self.api_key.get_secret_value()
-        self.limiter.reserve_halts(key, wait=wait_halt) if halt else self.limiter.reserve(key)
-        url = f"{self.base_url}{path}"
+    ) -> dict[str, Any]:
         params = {"query": query} if query is not None else None
         data = json.dumps(body, separators=(",", ":")) if body is not None else None
-        headers = {"X-API-Key": key, "Content-Type": "application/json", "User-Agent": USER_AGENT}
         attempts = 0
         while True:
+            if halt:
+                self.limiter.reserve_halts(self.api_key.get_secret_value(), wait=wait_halt)
+            else:
+                self.limiter.reserve(self.api_key.get_secret_value())
+            retry_after = None
             try:
-                response = self.client.request(
-                    method, url, params=params, content=data, headers=headers
-                )
-                text = response.text
-                if len(text.encode("utf-8")) > 10 * 1024 * 1024:
-                    raise AllTickTransportError("response body exceeds 10 MiB") from None
-                try:
-                    payload_value = json.loads(text, parse_float=Decimal)
-                except json.JSONDecodeError:
-                    payload_value = None
-                payload = (
-                    cast(dict[str, Any], payload_value) if isinstance(payload_value, dict) else None
-                )
-                ret = payload.get("ret") if payload else None
-                if halt:
-                    success = (
-                        payload is not None
-                        and payload.get("success") is True
-                        and isinstance(payload.get("data"), list)
-                    )
-                    if success and response.is_success and payload is not None:
-                        return payload, response.status_code
-                else:
-                    success = payload is not None and ret == 200
-                    rows = payload.get("data") if payload else None
-                    if success and isinstance(rows, dict) and payload is not None:
-                        return payload, response.status_code
-                error = self._error(response, payload)
-                # Gateway throttles have a separate one-retry budget.  A
-                # caller's max_retries applies to transient 500/503 only.
-                retry_budget = 1 if error.ret in (429, 605) else self.max_retries
-                if error.retryable and attempts < retry_budget:
+                with self.client.stream(
+                    method,
+                    self.url(path),
+                    params=params,
+                    content=data,
+                    headers={
+                        "X-API-Key": self.api_key.get_secret_value(),
+                        "Content-Type": "application/json",
+                        "User-Agent": USER_AGENT,
+                    },
+                    follow_redirects=False,
+                ) as response:
+                    payload = self._read_payload(response)
+                    if payload is not None:
+                        if halt:
+                            success = payload.get("success") is True and isinstance(
+                                payload.get("data"), list
+                            )
+                        else:
+                            success = payload.get("ret") == 200 and isinstance(
+                                payload.get("data"), dict
+                            )
+                        if success and response.is_success:
+                            return payload
+                    error = self._error(response, payload)
+                    budget = 1 if error.reason == "rate_limit" else self.max_retries
+                    if not error.retryable or attempts >= budget:
+                        raise error from None
                     retry_after = self._retry_after(response)
-                    if retry_after is not None:
-                        time.sleep(retry_after)
-                    else:
-                        time.sleep(min(2.0, 0.25 * 2**attempts) + secrets.randbelow(100) / 1000)
-                    attempts += 1
-                    continue
-                raise error from None
-            except AllTickAPIError:
+            except (AllTickAPIError, AllTickTransportError):
                 raise
             except httpx.HTTPError as exc:
-                if attempts < self.max_retries:
-                    time.sleep(min(2.0, 0.25 * 2**attempts) + secrets.randbelow(100) / 1000)
-                    attempts += 1
-                    continue
-                raise AllTickTransportError(
-                    redact_text(str(exc), self.api_key), secret=self.api_key
-                ) from None
-            except AllTickTransportError:
-                raise
+                if attempts >= self.max_retries:
+                    raise AllTickTransportError(str(exc), secret=self.api_key) from None
             except Exception as exc:
-                raise AllTickTransportError(
-                    redact_text(str(exc), self.api_key), secret=self.api_key
-                ) from None
+                raise AllTickTransportError(str(exc), secret=self.api_key) from None
+            if not halt:
+                if retry_after is None:
+                    retry_after = min(2.0, 0.25 * 2**attempts) + secrets.randbelow(100) / 1000
+                time.sleep(retry_after)
+            attempts += 1

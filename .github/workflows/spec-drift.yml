@@ -33,17 +33,12 @@ jobs:
           if upstream_sha != local_sha:
               with open("drift_report.txt", "w") as f:
                   f.write(f"Upstream spec/alltick-api.json changed!\nLocal: {local_sha}\nUpstream: {upstream_sha}\n")
-              raise SystemExit(2)
           PY
-        continue-on-error: true
       - name: Open issue when spec drift is detected
-        if: steps.drift.outcome == 'failure'
+        if: hashFiles('drift_report.txt') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -f drift_report.txt ]; then
-            gh issue create \
-              --title "chore(spec): upstream spec/alltick-api.json changed" \
-              --body-file drift_report.txt \
-              --label "spec-drift" || true
-          fi
+          gh issue create \
+            --title "chore(spec): upstream spec/alltick-api.json changed" \
+            --body-file drift_report.txt
