@@ -1,0 +1,49 @@
+name: Weekly API Spec Drift Check
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-spec-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Compare vendored alltick-api.json against upstream AllTick-Official/alltick-ai
+        id: drift
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, urllib.request
+          manifest = json.load(open("src/alltick/_spec/manifest.json"))
+          local_sha = hashlib.sha256(open("src/alltick/_spec/alltick-api.json", "rb").read()).hexdigest()
+          assert local_sha == manifest["sha256"], f"Local manifest mismatch: {local_sha} != {manifest['sha256']}"
+          upstream_url = "https://raw.githubusercontent.com/AllTick-Official/alltick-ai/main/spec/alltick-api.json"
+          upstream_bytes = urllib.request.urlopen(upstream_url, timeout=15).read()
+          upstream_sha = hashlib.sha256(upstream_bytes).hexdigest()
+          print(f"local={local_sha}")
+          print(f"upstream={upstream_sha}")
+          if upstream_sha != local_sha:
+              with open("drift_report.txt", "w") as f:
+                  f.write(f"Upstream spec/alltick-api.json changed!\nLocal: {local_sha}\nUpstream: {upstream_sha}\n")
+              raise SystemExit(2)
+          PY
+        continue-on-error: true
+      - name: Open issue when spec drift is detected
+        if: steps.drift.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f drift_report.txt ]; then
+            gh issue create \
+              --title "chore(spec): upstream spec/alltick-api.json changed" \
+              --body-file drift_report.txt \
+              --label "spec-drift" || true
+          fi

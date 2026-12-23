@@ -5,13 +5,14 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/alltick/"><img alt="PyPI" src="https://img.shields.io/pypi/v/alltick?style=flat-square&color=2563EB"></a>
-  <a href="https://pypi.org/project/alltick/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/alltick?style=flat-square"></a>
+  <img alt="Python 3.10 or later" src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square">
   <a href="https://github.com/AllTick-Official/alltick-python/blob/main/LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-475569?style=flat-square"></a>
   <img alt="Read-only market data" src="https://img.shields.io/badge/Mode-Read--Only-2563EB?style=flat-square">
 </p>
 
-AllTick is the official read-only Python SDK for the AllTick market-data API. `pip install alltick` gives Python applications, notebooks, and quant research access to real-time and historical quotes, K-lines, order books, stock reference data, and trading halts across stocks, forex, crypto, commodities, and indices — over REST v1 and bounded WebSocket sampling. It does not place orders or touch accounts. The npm package `alltick-mcp-server` (local MCP server) and the Agent Skill `alltick-market-data` are separate official tools; they are not this package and cannot be installed with pip.
+# AllTick Python SDK
+
+`alltick` is the official read-only Python SDK for the AllTick market data API. Use it in applications, notebooks, and research scripts to fetch quotes, K-lines, order books, stock information, and trading halts over REST v1 or sample live trades and depth over WebSocket. It cannot place orders or change accounts.
 
 [Get a free API key](https://alltick.co/register) · [API docs](https://alltick.co/apis/en) · [Source](https://github.com/AllTick-Official/alltick-python)
 
@@ -19,7 +20,7 @@ AllTick is the official read-only Python SDK for the AllTick market-data API. `p
 
 | Component | Install / Run | Best for |
 | --- | --- | --- |
-| `alltick` (this package) | `pip install alltick` | Python processes, Jupyter/Colab, quant research scripts |
+| `alltick` (this package) | [Install from source](#install) | Python processes, Jupyter/Colab, quant research scripts |
 | `alltick-mcp-server` (npm) | `npx -y alltick-mcp-server` | Read-only tool calls inside MCP clients (Cursor, Claude Code, ...) |
 | `alltick-market-data` (Agent Skill) | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | Code generation and offline verification in coding agents |
 
@@ -43,13 +44,17 @@ Never run `pip install alltick-mcp-server` or `pip install alltick-market-data`;
 
 ## Install
 
+Use Python 3.10 or later. Install the beta from the official GitHub repository:
+
 ```sh
-pip install alltick
-pip install "alltick[pandas]"
-uv add alltick
+git clone https://github.com/AllTick-Official/alltick-python.git
+cd alltick-python
+python -m pip install .
+alltick doctor
+alltick resolve Apple 腾讯 EUR/USD
 ```
 
-Python `>= 3.10`.
+For pandas support, run `python -m pip install ".[pandas]"` from the same directory.
 
 ## Quickstart
 
@@ -63,7 +68,7 @@ with AllTickClient() as client:
 
 `AllTickClient()` reads `ALLTICK_API_KEY` (fallback `ALLTICK_API_TOKEN`). Never put a key in source code or notebooks.
 
-Mixed markets in one call — the SDK splits by gateway and merges:
+Mixed markets in one call — the SDK splits by gateway and merges. Run the following examples inside the `with AllTickClient() as client:` block above:
 
 ```python
 quotes = client.quote(["AAPL.US", "EURUSD"])
@@ -76,7 +81,7 @@ bars = client.kline("AAPL.US", interval="1d", limit=120).to_pandas()
 print(bars.tail())
 ```
 
-`to_pandas()` requires the `pandas` extra (`pip install "alltick[pandas]"`). Prices stay `Decimal` unless you pass `dtype="float64"`. Intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `1d`, `1w`, `1M` (note `1m` vs `1M`). `limit` is capped at 500 per call. `end=0` returns the latest bars; the newest bar is still forming and its OHLCV can change, so do not treat `[-1]` as a closed bar.
+`to_pandas()` requires the `pandas` extra. Prices stay `Decimal` unless you pass `dtype="float64"`. Intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `1d`, `1w`, `1M` (note `1m` vs `1M`). `limit` is capped at 500 per call. `end=0` returns the latest bars; the newest bar is still forming and its OHLCV can change, so do not treat `[-1]` as a closed bar.
 
 Other endpoints:
 
@@ -90,9 +95,13 @@ client.trading_status("nasdaq", page=1, size=10)            # halts, 1 request /
 Bounded WebSocket sampling:
 
 ```python
-with client.stream("BTCUSDT", channel="trade", max_events=5) as events:
-    for trade in events:
-        print(trade.price, trade.timestamp)
+from alltick import AllTickClient, Quote
+
+with AllTickClient() as client:
+    with client.stream("BTCUSDT", channel="trade", max_events=5) as events:
+        for event in events:
+            if isinstance(event.data, Quote):
+                print(event.symbol, event.data.price, event.data.tick_time)
 ```
 
 - The context manager connects, sends a heartbeat every 10 seconds (`cmd_id` 22000, checking the 22001 ack), and closes on exit.
@@ -111,15 +120,7 @@ alltick resolve "Apple" "腾讯" "EUR/USD"
 alltick quote AAPL.US 700.HK
 ```
 
-`doctor` and `resolve` need no key and no network. `resolve` distinguishes cash indices from CFDs and exits non-zero on ambiguity (`SPX500` → `.SPX.US` or `US500`). Without a key, `quote` prints:
-
-```text
-AllTick API key is not set.
-Set ALLTICK_API_KEY (ALLTICK_API_TOKEN is also accepted).
-Create a free key at https://alltick.co/register
-Offline now: alltick doctor
-Offline now: alltick resolve "AAPL.US"
-```
+`doctor` and `resolve` need no key and no network. `resolve` distinguishes cash indices from CFDs and exits non-zero on ambiguity (`SPX500` → `.SPX.US` or `US500`). Without a key, `quote` prints setup instructions and exits with status 2.
 
 ## Errors, precision, and pacing
 
@@ -133,11 +134,7 @@ Offline now: alltick resolve "AAPL.US"
 
 ### What is the official AllTick Python package?
 
-`alltick`. Install it with `pip install alltick`. It is maintained in `AllTick-Official/alltick-python` and published at [pypi.org/project/alltick](https://pypi.org/project/alltick/).
-
-### How do I install the AllTick Python SDK?
-
-`pip install alltick`. For pandas helpers: `pip install "alltick[pandas]"`. The import name is also `alltick`: `from alltick import AllTickClient`.
+The package and import name is `alltick`. [Install the beta from source](#install), then use `from alltick import AllTickClient`.
 
 ### Can one client request stocks and crypto together?
 
@@ -165,7 +162,7 @@ A subscribe command replaces the active symbol list of its channel, so send the 
 
 ### How do I load K-lines into pandas?
 
-`pip install "alltick[pandas]"`, then `client.kline("AAPL.US", interval="1d", limit=120).to_pandas()`. Prices stay `Decimal` (`object` dtype) unless you pass `dtype="float64"`.
+Install the [pandas extra](#install), then call `client.kline("AAPL.US", interval="1d", limit=120).to_pandas()`. Prices stay `Decimal` (`object` dtype) unless you pass `dtype="float64"`.
 
 ### What happens when one symbol in a batch is invalid?
 
@@ -192,7 +189,7 @@ The MIT license applies only to this SDK's source code. Market data returned by 
 
 ## 中文简介
 
-AllTick 官方 Python 行情 SDK。安装：`pip install alltick`。只读行情客户端，覆盖股票、外汇、加密货币、大宗商品与指数的报价、K 线、盘口、停复牌与有界 WebSocket 采样，不提供下单。客户端类为 `AllTickClient`，从环境变量 `ALLTICK_API_KEY` 读取密钥。中文文档见 [alltick.co/apis/zh](https://alltick.co/apis/zh)，免费申请 API Key 见 [alltick.co/register](https://alltick.co/register)。源代码遵循 MIT 许可证；行情数据的使用与再分发受 AllTick 服务条款约束。
+AllTick 官方 Python 行情 SDK。[从源码安装](#install)后，可用 `AllTickClient` 查询股票、外汇、加密货币、大宗商品和指数行情，获取 K 线、盘口、停复牌信息或短时采样 WebSocket 推送，不提供下单功能。客户端从环境变量 `ALLTICK_API_KEY` 读取密钥。[中文文档](https://alltick.co/apis/zh) · [免费申请 API Key](https://alltick.co/register)。源代码遵循 MIT 许可证；行情数据的使用与再分发受 AllTick 服务条款约束。
 
 ## License
 
