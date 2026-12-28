@@ -14,7 +14,7 @@
 
 # AllTick Python SDK
 
-`alltick` 是 AllTick 官方只读行情 SDK。你可以在 Python 应用、Notebook 或量化研究脚本中，通过 REST v1 查询最新成交、K 线、盘口、股票资料和停复牌信息，也可以通过 WebSocket 短时采集逐笔成交和盘口更新。SDK 不支持下单或修改账户。
+`AllTick-Real-time-Market-Data-API` 是 AllTick 官方只读行情 SDK。你可以在 Python 应用、Notebook 或量化研究脚本中，通过 REST v1 查询最新成交、K 线、盘口、股票资料和停复牌信息，也可以通过 WebSocket 短时采集逐笔成交和盘口更新。SDK 不支持下单或修改账户。
 
 [免费申请 API Key](https://alltick.co/register) · [中文 API 文档](https://alltick.co/apis/zh) · [源代码](https://github.com/AllTick-Official/alltick-python)
 
@@ -22,7 +22,7 @@
 
 | 工具 | 安装或运行 | 适用场景 |
 | --- | --- | --- |
-| `alltick`（本项目） | `pip install alltick` | Python 应用、Jupyter、Colab、量化研究 |
+| Python SDK（本项目） | `pip install AllTick-Real-time-Market-Data-API` | Python 应用、Jupyter、Colab、量化研究 |
 | `alltick-mcp-server`（npm） | `npx -y alltick-mcp-server` | 在 Cursor、Claude Code 等 MCP 客户端中查询行情 |
 | `alltick-market-data`（Agent Skill） | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | 让编程助手生成接入代码并离线检查 |
 
@@ -44,15 +44,17 @@
 
 ## 安装
 
-使用 Python 3.10 或更高版本，从 [PyPI](https://pypi.org/project/alltick/) 安装：
+需要 Python 3.10 或更高版本。新旧发行包都提供 `alltick` 模块和命令。如果已经安装旧包 `alltick`，请新建虚拟环境，或先运行 `python -m pip uninstall alltick` 卸载旧包。
+
+从 [PyPI](https://pypi.org/project/alltick-real-time-market-data-api/) 安装：
 
 ```sh
-python -m pip install alltick
+python -m pip install AllTick-Real-time-Market-Data-API
 alltick doctor
 alltick resolve Apple 腾讯 EUR/USD
 ```
 
-需要 pandas 时，运行 `python -m pip install "alltick[pandas]"`。从源码安装时，在仓库根目录运行 `python -m pip install .`。
+需要 pandas 时，运行 `python -m pip install "AllTick-Real-time-Market-Data-API[pandas]"`。从源码安装时，在仓库根目录运行 `python -m pip install .`。
 
 ## 快速开始
 
@@ -124,7 +126,7 @@ alltick quote AAPL.US 700.HK
 
 ## 版本限制
 
-`0.1.0` 为 Beta 版，已在 CPython 3.10 至 3.14 上测试。仅支持同步调用。WebSocket 用于短时采样，不自动重连、恢复订阅或补齐缺口。K 线不会自动翻页，仅支持 `adjust_type=0`。时间戳按接口原样返回，不猜测单位。SDK 不主动发送遥测数据。
+`0.1.1` 为 Beta 版，已在 CPython 3.10 至 3.14 上测试。仅支持同步调用。WebSocket 用于短时采样，不自动重连、恢复订阅或补齐缺口。K 线不会自动翻页，仅支持 `adjust_type=0`。时间戳按接口原样返回，不猜测单位。SDK 不主动发送遥测数据。
 
 ## 许可证与数据使用
 

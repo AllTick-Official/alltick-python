@@ -14,7 +14,7 @@
 
 # AllTick Python SDK
 
-`alltick` は、AllTick の市場データを取得するための公式 Python SDK です。Python アプリやノートブック、分析用スクリプトから、REST v1 で直近の約定、ローソク足、板情報、銘柄情報、売買停止・再開情報を取得できます。WebSocket では約定や板の更新を短時間サンプリングできます。読み取り専用のため、発注や口座の変更はできません。
+`AllTick-Real-time-Market-Data-API` は、AllTick の市場データを取得するための公式 Python SDK です。Python アプリやノートブック、分析用スクリプトから、REST v1 で直近の約定、ローソク足、板情報、銘柄情報、売買停止・再開情報を取得できます。WebSocket では約定や板の更新を短時間サンプリングできます。読み取り専用のため、発注や口座の変更はできません。
 
 [無料の API キーを取得](https://alltick.co/register) · [API ドキュメント（英語）](https://alltick.co/apis/en) · [ソースコード](https://github.com/AllTick-Official/alltick-python)
 
@@ -22,7 +22,7 @@
 
 | ツール | インストール・実行方法 | 用途 |
 | --- | --- | --- |
-| `alltick`（本 SDK） | `pip install alltick` | Python アプリ、Jupyter、Colab、クオンツ分析 |
+| Python SDK（本 SDK） | `pip install AllTick-Real-time-Market-Data-API` | Python アプリ、Jupyter、Colab、クオンツ分析 |
 | `alltick-mcp-server`（npm） | `npx -y alltick-mcp-server` | Cursor や Claude Code などの MCP クライアントからのデータ取得 |
 | `alltick-market-data`（Agent Skill） | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | コーディングエージェントによるコード生成とオフライン検証 |
 
@@ -44,15 +44,17 @@
 
 ## インストール
 
-Python 3.10 以上で [PyPI](https://pypi.org/project/alltick/) からインストールします。
+Python 3.10 以上が必要です。新旧のパッケージはどちらも `alltick` モジュールと CLI を提供します。旧パッケージ `alltick` をお使いの場合は、新しい仮想環境を作成するか、先に `python -m pip uninstall alltick` を実行してください。
+
+[PyPI](https://pypi.org/project/alltick-real-time-market-data-api/) からインストールします。
 
 ```sh
-python -m pip install alltick
+python -m pip install AllTick-Real-time-Market-Data-API
 alltick doctor
 alltick resolve Apple 腾讯 EUR/USD
 ```
 
-pandas を使う場合は `python -m pip install "alltick[pandas]"` を実行します。ソースからインストールする場合は、リポジトリのルートで `python -m pip install .` を実行してください。
+pandas を使う場合は `python -m pip install "AllTick-Real-time-Market-Data-API[pandas]"` を実行します。ソースからインストールする場合は、リポジトリのルートで `python -m pip install .` を実行してください。
 
 ## クイックスタート
 
@@ -124,7 +126,7 @@ alltick quote AAPL.US 700.HK
 
 ## 制限事項
 
-`0.1.0` はベータ版です。CPython 3.10～3.14 でテスト済みです。同期呼び出しのみに対応します。WebSocket は短時間のサンプリング用で、自動再接続、購読の復元、欠損データの補完は行いません。ローソク足の自動ページ送りはなく、`adjust_type=0` のみに対応します。タイムスタンプは単位を推測せず、API の値をそのまま返します。SDK は独自のテレメトリを送信しません。
+`0.1.1` はベータ版です。CPython 3.10～3.14 でテスト済みです。同期呼び出しのみに対応します。WebSocket は短時間のサンプリング用で、自動再接続、購読の復元、欠損データの補完は行いません。ローソク足の自動ページ送りはなく、`adjust_type=0` のみに対応します。タイムスタンプは単位を推測せず、API の値をそのまま返します。SDK は独自のテレメトリを送信しません。
 
 ## ライセンスとデータ利用条件
 

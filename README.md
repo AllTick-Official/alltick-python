@@ -16,7 +16,7 @@
 
 # AllTick Python SDK
 
-`alltick` is the official read-only Python SDK for the AllTick market data API. Use it in applications, notebooks, and research scripts to fetch quotes, K-lines, order books, stock information, and trading halts over REST v1 or sample live trades and depth over WebSocket. It cannot place orders or change accounts.
+`AllTick-Real-time-Market-Data-API` is the official read-only Python SDK for the AllTick market data API. Use it in applications, notebooks, and research scripts to fetch quotes, K-lines, order books, stock information, and trading halts over REST v1 or sample live trades and depth over WebSocket. It cannot place orders or change accounts.
 
 [Get a free API key](https://alltick.co/register) · [API docs](https://alltick.co/apis/en) · [Source](https://github.com/AllTick-Official/alltick-python)
 
@@ -24,7 +24,7 @@
 
 | Component | Install / Run | Best for |
 | --- | --- | --- |
-| `alltick` (this package) | `pip install alltick` | Python processes, Jupyter/Colab, quant research scripts |
+| Python SDK (this package) | `pip install AllTick-Real-time-Market-Data-API` | Python processes, Jupyter/Colab, quant research scripts |
 | `alltick-mcp-server` (npm) | `npx -y alltick-mcp-server` | Read-only tool calls inside MCP clients (Cursor, Claude Code, ...) |
 | `alltick-market-data` (Agent Skill) | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | Code generation and offline verification in coding agents |
 
@@ -48,15 +48,17 @@ Never run `pip install alltick-mcp-server` or `pip install alltick-market-data`;
 
 ## Install
 
-Use Python 3.10 or later. Install from [PyPI](https://pypi.org/project/alltick/):
+Use Python 3.10 or later. If you have the old `alltick` distribution, use a fresh virtual environment or run `python -m pip uninstall alltick` first. Both distributions provide the same `alltick` module and CLI.
+
+Install from [PyPI](https://pypi.org/project/alltick-real-time-market-data-api/):
 
 ```sh
-python -m pip install alltick
+python -m pip install AllTick-Real-time-Market-Data-API
 alltick doctor
 alltick resolve Apple 腾讯 EUR/USD
 ```
 
-For pandas support, run `python -m pip install "alltick[pandas]"`. To install from source, run `python -m pip install .` from the repository root.
+For pandas support, run `python -m pip install "AllTick-Real-time-Market-Data-API[pandas]"`. To install from source, run `python -m pip install .` from the repository root.
 
 ## Quickstart
 
@@ -136,7 +138,7 @@ alltick quote AAPL.US 700.HK
 
 ### What is the official AllTick Python package?
 
-The package and import name is `alltick`. Run `python -m pip install alltick`, then use `from alltick import AllTickClient`.
+Install `AllTick-Real-time-Market-Data-API` from PyPI. The Python import remains `from alltick import AllTickClient`.
 
 ### Can one client request stocks and crypto together?
 
@@ -176,7 +178,7 @@ CPython 3.10 through 3.14.
 
 ## Limitations
 
-v0.1.0 is a Beta release. Read this before building a production collector:
+v0.1.1 is a Beta release. Read this before building a production collector:
 
 - WebSocket streams are bounded samples with heartbeats. No auto-reconnect, no resubscription memory, no gap filling.
 - Sync only. There is no `AsyncAllTickClient` yet.

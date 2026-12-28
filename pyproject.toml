@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "alltick"
+name = "AllTick-Real-time-Market-Data-API"
 dynamic = ["version"]
-description = "Official AllTick Python SDK (pip install alltick) for read-only real-time and historical quotes, K-lines, and order books across stocks, forex, crypto, commodities, and indices via REST and WebSocket."
+description = "Official AllTick Python SDK for read-only real-time and historical quotes, K-lines, and order books across stocks, forex, crypto, commodities, and indices via REST and WebSocket."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

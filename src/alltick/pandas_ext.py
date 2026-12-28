@@ -15,7 +15,7 @@ def result_list_to_pandas(items: Iterable[Any], dtype: PandasDtype = "decimal") 
         import pandas as pd  # type: ignore[import-untyped]
     except ImportError as exc:
         raise ImportError(
-            'pandas is required. Install with: pip install "alltick[pandas]"'
+            'pandas is required. Install with: pip install "AllTick-Real-time-Market-Data-API[pandas]"'
         ) from exc
     if dtype not in {"decimal", "float64"}:
         raise ValueError("dtype must be 'decimal' or 'float64'")
